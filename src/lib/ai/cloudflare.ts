@@ -10,8 +10,9 @@ export interface CloudflareConfig {
 export function readCloudflareConfig(
   env: Record<string, string | undefined> = process.env,
 ): CloudflareConfig | null {
-  const accountId = env["CLOUDFLARE_ACCOUNT_ID"]?.trim();
-  const apiToken = env["CLOUDFLARE_API_TOKEN"]?.trim();
+  // Fallbacks accept the secret names as saved in this project (misspelled "CLOUDFARE").
+  const accountId = (env["CLOUDFLARE_ACCOUNT_ID"] ?? env["CLOUDFARE_ACCOUNT_ID"])?.trim();
+  const apiToken = (env["CLOUDFLARE_API_TOKEN"] ?? env["CLOUDFARE_ACCOUNT_API"])?.trim();
   if (!accountId || !apiToken) return null;
   return { accountId, apiToken };
 }

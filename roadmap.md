@@ -6,7 +6,7 @@
 - [x] Server-side task run/retry, chat persistence, connection test
 - [x] Tests (roles, task decisions, AI errors/timeouts), README
 - [ ] Token-by-token streaming in chat UI (provider supports streaming; chat UI still waits for full reply)
-- [x] Admin account exists (verified: 2 confirmed users, 1 admin)
+- [x] Both existing accounts are admins (verified: 2 users, 2 admins)
 - [ ] Signed-in end-to-end check of tasks/chat (blocked: Cloudflare secrets)
-- [ ] Cloudflare connection test (blocked: saved secret names are misspelled; awaiting user decision on fix)
-- [ ] Add CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN in Project Settings → Secrets (blocked: user)
+- [x] Cloudflare connection test passed via Setup (Dec 1 2026)
+- [x] Cloudflare secrets saved (as CLOUDFARE_ACCOUNT_ID / CLOUDFARE_ACCOUNT_API; app accepts both spellings)

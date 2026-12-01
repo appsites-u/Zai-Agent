@@ -64,3 +64,13 @@ describe("AI provider error handling", () => {
     await expect(p.complete({ model: "m", messages: [], timeoutMs: 20 })).rejects.toMatchObject({ code: "timeout" });
   });
 });
+
+import { readCloudflareConfig as readCf } from "@/lib/ai/cloudflare";
+describe("Cloudflare secret names", () => {
+  it("accepts the project's saved CLOUDFARE_* secret names", () => {
+    expect(readCf({ CLOUDFARE_ACCOUNT_ID: "a", CLOUDFARE_ACCOUNT_API: "t" })).toEqual({ accountId: "a", apiToken: "t" });
+  });
+  it("returns null when neither name is set", () => {
+    expect(readCf({})).toBeNull();
+  });
+});
