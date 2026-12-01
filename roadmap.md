@@ -8,5 +8,5 @@
 - [ ] Token-by-token streaming in chat UI (provider supports streaming; chat UI still waits for full reply)
 - [x] Admin account exists (verified: 2 confirmed users, 1 admin)
 - [ ] Signed-in end-to-end check of tasks/chat (blocked: Cloudflare secrets)
-- [ ] Run real Cloudflare connection test through Setup server path (in progress)
+- [ ] Cloudflare connection test (blocked: saved secret names are misspelled; awaiting user decision on fix)
 - [ ] Add CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN in Project Settings → Secrets (blocked: user)
