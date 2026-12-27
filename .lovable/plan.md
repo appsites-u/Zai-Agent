@@ -2,10 +2,10 @@
 
 ## Verified current state
 
-Inspected the repository, secret names, and live database metadata. No project files, secrets, data, settings, or deployments were changed; no tests were run in this planning pass.
+Inspected the repository, secret names, and live database metadata. Nothing was changed and no tests were run.
 
 - **Runtime:** React 19, TanStack Start, Vite, and a Cloudflare Workers entry (`src/server.ts`). Lovable Cloud provides Postgres and Supabase Auth. `src/start.ts` installs error/CSRF middleware and browser-to-server-function auth attachment.
-- **Product:** The route tree contains auth plus authenticated dashboard, departments, agents, projects, tasks/runs, conversations, integrations, approvals, audit, settings, and setup. The existing shell and persistent theme are shared.
+- **Product:** Routes cover auth and all existing workspace screens, with a shared shell and persistent theme.
 - **Authorization:** `_authenticated/route.tsx` redirects signed-out users; server functions independently use `requireSupabaseAuth` and role checks. Live metadata confirms RLS on all 14 public tables. The initial schema is `drizzle/migrations/0000_migration.sql`; `drizzle/schema.ts` is intentionally blank. README's `supabase/migrations` reference does not match the repository.
 - **AI routing:** `src/lib/ai/cloudflare.ts` calls Cloudflare Workers AI. Chat/tasks use each agent's `model_id`; Setup uses `app_settings.default_model`; `ai_timeout_ms` controls completion timeouts. The model pattern and suggested list are not an external allowlist.
 - **Chat/streaming:** Chat and tasks call `provider.complete()` and persist the final reply or a flagged error. The provider has `stream()` and an SSE parser, but no route or UI uses them; UI token streaming is not implemented.
