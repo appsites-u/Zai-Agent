@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## ZAI CORE
+- Keep external inference logic in `src/lib/zai-core/` and thin versioned handlers under `src/routes/api/public/v1/`; never expose internal workspace execution or data through this API.
+- Authenticate database RPCs with the server-only internal gate as well as client keys; isolated tables and additive migrations preserve existing workspace RLS.
+- Keep quotas in atomic database transactions, never module-memory counters; worker instances do not share state.

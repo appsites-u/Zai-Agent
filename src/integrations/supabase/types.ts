@@ -540,6 +540,271 @@ export type Database = {
         }
         Relationships: []
       }
+      zai_core_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          client_id: string | null
+          created_at: string
+          id: number
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: never
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: never
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zai_core_audit_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zai_core_client_keys: {
+        Row: {
+          client_id: string
+          created_at: string
+          expires_at: string | null
+          id: string
+          key_id: string
+          last_used_at: string | null
+          revoked_at: string | null
+          secret_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          key_id: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          secret_hash: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          key_id?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+          secret_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zai_core_client_keys_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zai_core_clients: {
+        Row: {
+          allowed_models: string[]
+          created_at: string
+          daily_quota: number
+          enabled: boolean
+          id: string
+          requests_per_minute: number
+          scopes: string[]
+          slug: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_models?: string[]
+          created_at?: string
+          daily_quota?: number
+          enabled?: boolean
+          id?: string
+          requests_per_minute?: number
+          scopes?: string[]
+          slug: string
+          tenant_id: string
+        }
+        Update: {
+          allowed_models?: string[]
+          created_at?: string
+          daily_quota?: number
+          enabled?: boolean
+          id?: string
+          requests_per_minute?: number
+          scopes?: string[]
+          slug?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zai_core_clients_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zai_core_config: {
+        Row: {
+          gate_hash: string
+          singleton: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          gate_hash: string
+          singleton?: boolean
+        }
+        Update: {
+          gate_hash?: string
+          singleton?: boolean
+        }
+        Relationships: []
+      }
+      zai_core_rate_limits: {
+        Row: {
+          client_id: string
+          request_count: number
+          window_start: string
+          window_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          request_count?: number
+          window_start: string
+          window_type: string
+        }
+        Update: {
+          client_id?: string
+          request_count?: number
+          window_start?: string
+          window_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zai_core_rate_limits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zai_core_requests: {
+        Row: {
+          client_id: string
+          created_at: string
+          error_code: string | null
+          finished_at: string | null
+          http_status: number | null
+          input_chars: number
+          key_id: string
+          latency_ms: number | null
+          model: string
+          output_chars: number
+          request_id: string
+          status: string
+          stream: boolean
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          input_chars?: number
+          key_id: string
+          latency_ms?: number | null
+          model: string
+          output_chars?: number
+          request_id: string
+          status?: string
+          stream?: boolean
+          tenant_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          error_code?: string | null
+          finished_at?: string | null
+          http_status?: number | null
+          input_chars?: number
+          key_id?: string
+          latency_ms?: number | null
+          model?: string
+          output_chars?: number
+          request_id?: string
+          status?: string
+          stream?: boolean
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zai_core_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zai_core_requests_key_id_fkey"
+            columns: ["key_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_client_keys"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zai_core_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "zai_core_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zai_core_tenants: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          name: string
+          slug: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          name: string
+          slug: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          name?: string
+          slug?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -565,6 +830,63 @@ export type Database = {
           _user_id: string
         }
         Returns: undefined
+      }
+      zai_core_authenticate: {
+        Args: { _credential: string; _gate: string; _scope: string }
+        Returns: Json
+      }
+      zai_core_begin: {
+        Args: {
+          _credential: string
+          _gate: string
+          _input_chars: number
+          _model: string
+          _request_id: string
+          _stream: boolean
+        }
+        Returns: Json
+      }
+      zai_core_finish: {
+        Args: {
+          _error_code: string
+          _gate: string
+          _http_status: number
+          _latency_ms: number
+          _output_chars: number
+          _request_id: string
+          _status: string
+        }
+        Returns: undefined
+      }
+      zai_core_initialize: { Args: { _gate_hash: string }; Returns: undefined }
+      zai_core_key_metadata: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          client_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          key_id: string
+          last_used_at: string
+          revoked_at: string
+        }[]
+      }
+      zai_core_manage: {
+        Args: { _client_id: string; _enabled: boolean; _revoke_key?: string }
+        Returns: undefined
+      }
+      zai_core_provision: {
+        Args: {
+          _app_slug: string
+          _key_id: string
+          _models: string[]
+          _quota: number
+          _rpm: number
+          _scopes: string[]
+          _secret_hash: string
+          _tenant_slug: string
+        }
+        Returns: string
       }
     }
     Enums: {

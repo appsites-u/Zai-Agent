@@ -24,6 +24,10 @@ import { Route as AuthenticatedProjectsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedSetupRouteImport } from './routes/_authenticated/setup'
 import { Route as AuthenticatedTasksRouteImport } from './routes/_authenticated/tasks'
+import { Route as ApiPublicV1HealthRouteImport } from './routes/api/public/v1/health'
+import { Route as ApiPublicV1InferenceRouteImport } from './routes/api/public/v1/inference'
+import { Route as ApiPublicV1ModelsRouteImport } from './routes/api/public/v1/models'
+import { Route as ApiPublicV1ReadyRouteImport } from './routes/api/public/v1/ready'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -102,6 +106,26 @@ const AuthenticatedTasksRoute = AuthenticatedTasksRouteImport.update({
   path: '/tasks',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicV1HealthRoute = ApiPublicV1HealthRouteImport.update({
+  id: '/api/public/v1/health',
+  path: '/api/public/v1/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1InferenceRoute = ApiPublicV1InferenceRouteImport.update({
+  id: '/api/public/v1/inference',
+  path: '/api/public/v1/inference',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1ModelsRoute = ApiPublicV1ModelsRouteImport.update({
+  id: '/api/public/v1/models',
+  path: '/api/public/v1/models',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1ReadyRoute = ApiPublicV1ReadyRouteImport.update({
+  id: '/api/public/v1/ready',
+  path: '/api/public/v1/ready',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -118,6 +142,10 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/setup': typeof AuthenticatedSetupRoute
   '/tasks': typeof AuthenticatedTasksRoute
+  '/api/public/v1/health': typeof ApiPublicV1HealthRoute
+  '/api/public/v1/inference': typeof ApiPublicV1InferenceRoute
+  '/api/public/v1/models': typeof ApiPublicV1ModelsRoute
+  '/api/public/v1/ready': typeof ApiPublicV1ReadyRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -134,6 +162,10 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/setup': typeof AuthenticatedSetupRoute
   '/tasks': typeof AuthenticatedTasksRoute
+  '/api/public/v1/health': typeof ApiPublicV1HealthRoute
+  '/api/public/v1/inference': typeof ApiPublicV1InferenceRoute
+  '/api/public/v1/models': typeof ApiPublicV1ModelsRoute
+  '/api/public/v1/ready': typeof ApiPublicV1ReadyRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -152,6 +184,10 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/setup': typeof AuthenticatedSetupRoute
   '/_authenticated/tasks': typeof AuthenticatedTasksRoute
+  '/api/public/v1/health': typeof ApiPublicV1HealthRoute
+  '/api/public/v1/inference': typeof ApiPublicV1InferenceRoute
+  '/api/public/v1/models': typeof ApiPublicV1ModelsRoute
+  '/api/public/v1/ready': typeof ApiPublicV1ReadyRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -170,6 +206,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/setup'
     | '/tasks'
+    | '/api/public/v1/health'
+    | '/api/public/v1/inference'
+    | '/api/public/v1/models'
+    | '/api/public/v1/ready'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -186,6 +226,10 @@ export interface FileRouteTypes {
     | '/settings'
     | '/setup'
     | '/tasks'
+    | '/api/public/v1/health'
+    | '/api/public/v1/inference'
+    | '/api/public/v1/models'
+    | '/api/public/v1/ready'
   id:
     | '__root__'
     | '/'
@@ -203,6 +247,10 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/setup'
     | '/_authenticated/tasks'
+    | '/api/public/v1/health'
+    | '/api/public/v1/inference'
+    | '/api/public/v1/models'
+    | '/api/public/v1/ready'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -210,6 +258,10 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  ApiPublicV1HealthRoute: typeof ApiPublicV1HealthRoute
+  ApiPublicV1InferenceRoute: typeof ApiPublicV1InferenceRoute
+  ApiPublicV1ModelsRoute: typeof ApiPublicV1ModelsRoute
+  ApiPublicV1ReadyRoute: typeof ApiPublicV1ReadyRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -319,6 +371,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTasksRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/v1/health': {
+      id: '/api/public/v1/health'
+      path: '/api/public/v1/health'
+      fullPath: '/api/public/v1/health'
+      preLoaderRoute: typeof ApiPublicV1HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/inference': {
+      id: '/api/public/v1/inference'
+      path: '/api/public/v1/inference'
+      fullPath: '/api/public/v1/inference'
+      preLoaderRoute: typeof ApiPublicV1InferenceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/models': {
+      id: '/api/public/v1/models'
+      path: '/api/public/v1/models'
+      fullPath: '/api/public/v1/models'
+      preLoaderRoute: typeof ApiPublicV1ModelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/ready': {
+      id: '/api/public/v1/ready'
+      path: '/api/public/v1/ready'
+      fullPath: '/api/public/v1/ready'
+      preLoaderRoute: typeof ApiPublicV1ReadyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -358,6 +438,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  ApiPublicV1HealthRoute: ApiPublicV1HealthRoute,
+  ApiPublicV1InferenceRoute: ApiPublicV1InferenceRoute,
+  ApiPublicV1ModelsRoute: ApiPublicV1ModelsRoute,
+  ApiPublicV1ReadyRoute: ApiPublicV1ReadyRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
