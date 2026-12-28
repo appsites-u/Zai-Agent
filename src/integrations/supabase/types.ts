@@ -846,6 +846,16 @@ export type Database = {
         }
         Returns: Json
       }
+      zai_core_client_update: {
+        Args: {
+          _client_id: string
+          _models: string[]
+          _quota: number
+          _rpm: number
+          _scopes: string[]
+        }
+        Returns: undefined
+      }
       zai_core_finish: {
         Args: {
           _error_code: string
@@ -887,6 +897,34 @@ export type Database = {
           _tenant_slug: string
         }
         Returns: string
+      }
+      zai_core_provision_expiring: {
+        Args: {
+          _app_slug: string
+          _expires_at: string
+          _key_id: string
+          _models: string[]
+          _quota: number
+          _rpm: number
+          _scopes: string[]
+          _secret_hash: string
+          _tenant_slug: string
+        }
+        Returns: string
+      }
+      zai_core_rotate: {
+        Args: {
+          _client_id: string
+          _expires_at: string
+          _key_id: string
+          _secret_hash: string
+        }
+        Returns: undefined
+      }
+      zai_core_status: { Args: Record<PropertyKey, never>; Returns: boolean }
+      zai_core_tenant_manage: {
+        Args: { _enabled: boolean; _name: string; _tenant_id: string }
+        Returns: undefined
       }
     }
     Enums: {

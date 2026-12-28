@@ -44,7 +44,7 @@ export function createCoreStore(): CoreStore {
       parseResult(data);
     },
     async finish(requestId, r) {
-      const { error } = await db.rpc('zai_core_finish', { _gate: gate, _request_id: requestId, _status: r.status, _error_code: r.errorCode, _http_status: r.httpStatus, _latency_ms: r.latencyMs, _output_chars: r.outputChars });
+      const { error } = await db.rpc('zai_core_finish', { _gate: gate, _request_id: requestId, _status: r.status, _error_code: r.errorCode ?? '', _http_status: r.httpStatus, _latency_ms: r.latencyMs, _output_chars: r.outputChars });
       if (error) throw new CoreError('logging_failed');
     },
   };

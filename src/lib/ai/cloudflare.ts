@@ -80,6 +80,9 @@ export function createCloudflareProvider(
     }, timeoutMs);
     const onAbort = () => ctl.abort();
     req.signal?.addEventListener("abort", onAbort);
+    if (req.signal?.aborted) ctl.abort();
+    const cleanup = () => { clearTimeout(timer); req.signal?.removeEventListener("abort", onAbort); };
+    const error = (e: unknown) => timedOut ? new AiError("timeout", "The AI provider took too long to respond.") : toAiError(e);
     try {
       const res = await fetchImpl(base + req.model, {
         method: "POST",
@@ -92,41 +95,49 @@ export function createCloudflareProvider(
         }),
         signal: ctl.signal,
       });
-      if (!res.ok) throw mapProviderStatus(res.status, await readError(res));
-      return { res, clear: () => clearTimeout(timer), ctl };
+      if (!res.ok) throw mapProviderStatus(res.status);
+      return { res, cleanup, error };
     } catch (e) {
-      clearTimeout(timer);
-      if (timedOut) throw new AiError("timeout", `No response from the AI provider within ${timeoutMs} ms.`);
-      throw toAiError(e);
-    } finally {
-      req.signal?.removeEventListener("abort", onAbort);
+      cleanup();
+      throw error(e);
     }
   }
 
   return {
     name: "cloudflare-workers-ai",
     async complete(req) {
-      const { res, clear } = await call(req, false);
+      const { res, cleanup, error } = await call(req, false);
       try {
         const json = (await res.json()) as {
           success?: boolean;
           result?: { response?: string; choices?: Array<{ message?: { content?: string } }> };
           errors?: Array<{ message?: string }>;
         };
-        if (json.success === false) throw mapProviderStatus(502, json.errors?.[0]?.message);
+        if (json.success === false) throw mapProviderStatus(502);
         const text = json.result?.response ?? json.result?.choices?.[0]?.message?.content;
-        if (typeof text !== "string") throw new AiError("provider_error", "The AI provider returned an empty response.");
+        if (typeof text !== "string" || !text.trim()) throw new AiError("provider_error", "The AI provider returned an empty response.");
         return { text };
+      } catch (e) {
+        throw error(e);
       } finally {
-        clear();
+        cleanup();
       }
     },
     async stream(req) {
-      const { res, clear } = await call(req, true);
-      // Connection established: the timeout only guards time-to-first-byte.
-      clear();
-      if (!res.body) throw new AiError("provider_error", "The AI provider returned no stream.");
-      return res.body.pipeThrough(sseToText());
+      const { res, cleanup, error } = await call(req, true);
+      if (!res.body) { cleanup(); throw new AiError("provider_error", "The AI provider returned no stream."); }
+      const reader = res.body.getReader();
+      const raw = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          try {
+            const next = await reader.read();
+            if (next.done) { cleanup(); controller.close(); reader.releaseLock(); }
+            else controller.enqueue(next.value);
+          } catch (e) { cleanup(); controller.error(error(e)); }
+        },
+        cancel(reason) { cleanup(); return reader.cancel(reason); },
+      });
+      return raw.pipeThrough(sseToText());
     },
   };
 }

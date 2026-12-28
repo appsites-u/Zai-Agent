@@ -15,6 +15,13 @@
       "when": 1798381295018,
       "tag": "0001_zai_core_isolated_inference",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798435910666,
+      "tag": "0002_zai_core_lifecycle_hardening",
+      "breakpoints": true
     }
   ]
 }
