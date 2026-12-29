@@ -61,7 +61,7 @@ oj typecheck -b --noEmit    # supported strict typecheck in the Lovable sandbox
 bun run build               # production client, SSR and Worker build
 ```
 
-The test suite covers role/task decisions, provider error mapping, credential validation, model allowlists, bounded JSON, authentication failures, quotas, request IDs, accounting, JSON/SSE behavior, timeouts, aborts, streaming failures and route matching. Handler tests use mocked persistence/provider boundaries and do not use production credentials. Live RLS and published end-to-end behavior require the corresponding environment.
+The test suite covers role/task decisions, provider error mapping, credential validation, model allowlists, bounded JSON, authentication failures, quotas, request IDs, accounting, JSON/SSE behavior, timeouts, aborts, streaming failures and route matching. Handler tests use mocked persistence/provider boundaries and do not use production credentials. A signed-in browser pass on Dec 29 2026 verified project creation, a real task run, persisted chat with an assistant reply, theme persistence, mobile navigation and the Setup provider test. Published end-to-end behavior still requires the published environment.
 
 CI is defined in `.github/workflows/ci.yml` and runs install, lint, strict typecheck, tests and the production build.
 
@@ -79,4 +79,4 @@ Publishing is a separate, explicit owner action. This milestone does not publish
 
 ## Readiness status
 
-The implementation is not being called production-ready in this milestone. Remaining gates are an explicit publish, published API verification, a real signed-in workflow check, and—only when approved—service-key provisioning and external consumer testing. Chat in the workspace still waits for a complete provider reply; token-by-token chat UI streaming is a separate pending enhancement.
+The implementation is not being called production-ready in this milestone. Remaining gates are an explicit publish, published API verification, and—only when approved—service-key provisioning and external consumer testing. Chat in the workspace still waits for a complete provider reply; token-by-token chat UI streaming is a separate pending enhancement.

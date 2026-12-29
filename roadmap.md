@@ -20,5 +20,5 @@
 - [x] Cloudflare connection test passed through Setup on Dec 1 2026
 - [x] Cloudflare secrets saved; app accepts canonical and existing CLOUDFARE_* aliases
 - [x] Real Cloudflare connection test passed through Setup on Dec 29 2026
-- [ ] Signed-in end-to-end check of tasks/chat
+- [x] Signed-in end-to-end check of project creation, task run and chat persistence (Dec 29 2026)
 - [ ] Token-by-token streaming in chat UI (provider supports streaming; chat UI waits for full replies)
