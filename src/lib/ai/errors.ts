@@ -21,10 +21,12 @@ export class AiError extends Error {
 }
 
 const MESSAGES: Record<AiErrorCode, string> = {
-  not_configured: "The AI provider is not configured yet. An admin must add the Cloudflare credentials.",
+  not_configured:
+    "The AI provider is not configured yet. An admin must add the Cloudflare credentials.",
   timeout: "The AI provider took too long to respond. Try again.",
   rate_limited: "The AI provider is rate limiting requests. Wait a moment and try again.",
-  auth_failed: "The AI provider rejected the credentials. An admin should check the Cloudflare API token.",
+  auth_failed:
+    "The AI provider rejected the credentials. An admin should check the Cloudflare API token.",
   bad_request: "The AI provider rejected the request (check the model ID and input).",
   model_not_found: "The configured model was not found on the AI provider.",
   provider_error: "The AI provider returned an error. Try again shortly.",
@@ -69,6 +71,7 @@ export function httpStatusFor(code: AiErrorCode): number {
 
 export function toAiError(e: unknown): AiError {
   if (e instanceof AiError) return e;
-  if (e instanceof Error && e.name === "AbortError") return new AiError("aborted", MESSAGES.aborted);
+  if (e instanceof Error && e.name === "AbortError")
+    return new AiError("aborted", MESSAGES.aborted);
   return new AiError("network_error", MESSAGES.network_error);
 }

@@ -1,42 +1,82 @@
 # Zai Agent
 
-Internal-only AI agent command center for App Sites. Not a public chatbot.
+Zai Agent is App Sites' **internal-use-only** AI agent command center. It is not a public consumer chatbot. The same application also hosts **ZAI CORE**, an isolated, tenant-scoped inference API for explicitly approved App Sites services.
 
 ## Architecture
-- **App**: TanStack Start (React 19, Vite) — routes in `src/routes`, signed-in screens under `src/routes/_authenticated/`.
-- **Backend**: Lovable Cloud (Postgres + auth). Roles (`admin`/`operator`/`viewer`) live in `user_roles`; every table has row-level security, and every server function re-checks the role (`enforceAccess` in `src/lib/workspace.functions.ts`).
-- **AI**: Cloudflare Workers AI via a server-only provider (`src/lib/ai/`). Credentials are read from server environment variables only. Without them the app shows a "not configured" setup state; failures are stored as errors, never as assistant replies.
-- **Approvals**: deletions and tasks flagged "requires approval" create approval requests that only admins can decide. Changes are recorded in audit logs by database triggers.
 
-## Environment variables (server secrets)
+- **Application:** React 19, TypeScript, TanStack Start, Vite and Cloudflare Workers runtime.
+- **Data and auth:** Lovable Cloud Postgres and managed authentication. `admin`, `operator` and `viewer` roles live in `user_roles`; server functions re-check authorization and database row-level security remains enabled.
+- **Workspace:** departments, agents, projects, tasks/runs, conversations, integrations, approvals, audit, settings and setup use real persistence and server-side role checks.
+- **AI provider:** Cloudflare Workers AI through `src/lib/ai/cloudflare.ts`. Provider credentials are read only inside server handlers. Empty replies, provider failures and timeouts are errors, never fabricated assistant messages.
+- **ZAI CORE:** thin versioned routes in `src/routes/api/public/v1/` and isolated logic in `src/lib/zai-core/`. It exposes model inference only; it does not expose workspace agents, tasks, conversations, approvals or user data.
+
+## ZAI CORE API
+
+| Endpoint | Access | Behavior |
+| --- | --- | --- |
+| `GET /api/public/v1/health` | Public | Dependency-free liveness and a request ID. |
+| `GET /api/public/v1/ready` | Service credential + `inference:read` | Authenticated database/provider-configuration readiness. |
+| `GET /api/public/v1/models` | Service credential + `inference:read` | Intersection of global and client model allowlists. |
+| `POST /api/public/v1/inference` | Service credential + `inference:write` | Strict JSON inference; `stream: true` uses real provider SSE. |
+
+Requests use `Authorization: Bearer <service-credential>` and no browser CORS is enabled. Requests carrying an `Origin` header are rejected. Responses are `Cache-Control: no-store`, include `X-Request-Id`, and use a safe `{ request_id, error: { code, message, retryable } }` error contract. Payload size, message count/content, roles, model, temperature and token limits are bounded.
+
+Service credentials have a public key ID and a high-entropy secret. Only a SHA-256 hash is stored in the isolated key table; raw credentials are never returned by an admin function or rendered in React. Keys can expire, rotate with overlap and be revoked. Clients and tenants can be disabled without deployment. Per-minute and daily limits use atomic database fixed-window counters; a window-boundary burst is possible, so strict sliding-window semantics would require an external limiter.
+
+Request accounting stores attribution, model, stream flag, status, safe error code, HTTP status, latency and character counts. Prompts and completions are not stored in `zai_core_requests`.
+
+## Server environment variables
+
+Add secrets only in **Lovable → Project Settings → Secrets**. Never paste them into chat, source code or browser environment variables.
+
 | Name | Purpose |
-|---|---|
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account that runs Workers AI |
-| `CLOUDFLARE_API_TOKEN` | API token with *Workers AI: Read/Run* permission |
-| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Managed by Lovable Cloud |
+| --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Canonical Cloudflare Workers AI configuration. |
+| `CLOUDFARE_ACCOUNT_ID`, `CLOUDFARE_ACCOUNT_API` | Existing saved aliases accepted for this project; no rename is required. |
+| `ZAI_CORE_RPC_SECRET` | Server-only internal gate for the isolated database RPCs. |
+| `ZAI_CORE_SERVICE_KEY` | Optional provisioning credential for a new client; add only when provisioning is intended. |
+| `ZAI_CORE_ROTATION_KEY` | Optional rotation credential; add only when rotating a client key. |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Managed Lovable Cloud runtime configuration. |
 
-Add Cloudflare values in Lovable → Project Settings → Secrets. Then, as an admin, open **Setup** and press **Test connection**; the integration is only marked configured if a real completion succeeds.
+The app does not require a service-role key. The Cloudflare test and ZAI CORE readiness report distinguish configured credentials from a successful inference.
 
-## Local development
+## Admin setup
+
+1. Sign in as an existing admin and open **ZAI CORE** in the workspace navigation.
+2. Confirm `ZAI_CORE_RPC_SECRET` is present, then initialize the isolated core. This records only a gate hash; it does not create a service key or connect Zynta.
+3. Only when an external app is approved, add `ZAI_CORE_SERVICE_KEY` through the secure Secrets form and provision its tenant/client, scopes, model and quotas from the admin screen. The raw value is never shown.
+4. For rotation, add `ZAI_CORE_ROTATION_KEY` through Secrets, rotate, move the consumer to the new credential, then revoke the old key. Disable a client or revoke keys to stop access.
+5. Use **Setup → Test connection** for a real Cloudflare completion. A successful test is required before calling the provider connected.
+
+ZAI CORE currently has no provisioned clients or service keys. Zynta is intentionally not connected.
+
+## Local development and checks
+
 ```sh
 bun install
-bun run dev      # http://localhost:8080
-bun run test     # vitest
-bun run lint
-bun run build
+bun run dev                 # http://localhost:8080
+bun run test                # Vitest unit/integration/regression tests
+bun run lint                # ESLint; existing fast-refresh warnings are non-fatal
+oj typecheck -b --noEmit    # supported strict typecheck in the Lovable sandbox
+bun run build               # production client, SSR and Worker build
 ```
 
-## Migrations
-Schema changes go through Lovable's database migration workflow (files in `supabase/migrations`). Do not hand-edit applied migrations.
+The test suite covers role/task decisions, provider error mapping, credential validation, model allowlists, bounded JSON, authentication failures, quotas, request IDs, accounting, JSON/SSE behavior, timeouts, aborts, streaming failures and route matching. Handler tests use mocked persistence/provider boundaries and do not use production credentials. Live RLS and published end-to-end behavior require the corresponding environment.
 
-## First admin
-An admin role is already assigned (verified Nov 2026). Admins grant other roles in **Settings**.
+CI is defined in `.github/workflows/ci.yml` and runs install, lint, strict typecheck, tests and the production build.
+
+## Migrations
+
+Schema changes go through Lovable's supported migration workflow. The repository's actual migration files are in `drizzle/migrations/`; `drizzle/schema.ts` is intentionally blank and generated migration metadata must not be hand-edited. Existing workspace tables and RLS are preserved; ZAI CORE uses additive isolated tables and narrowly scoped RPCs.
 
 ## Deployment
-The app is deployed by Lovable's Publish button (Cloudflare Workers runtime). Self-hosting alternative:
-1. **Vercel (frontend + server functions)**: import the repo, framework preset "Other", build `bun run build`, set the env vars above; TanStack Start needs its Vercel/Nitro target configured in `vite.config.ts`.
-2. **Cloudflare**: alternatively deploy the built worker with `wrangler deploy`, setting `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN` as `wrangler secret`s.
-3. Add the deployed URL to the auth redirect URLs.
 
-## Status
-Not production-ready until Cloudflare secrets are added, the connection test passes, and signed-in end-to-end checks are done. Chat currently returns full replies (no token streaming in the UI yet).
+Publishing is a separate, explicit owner action. This milestone does not publish or deploy anything.
+
+- **Lovable / Cloudflare Workers:** publish the verified revision through Lovable, then test the published health, readiness, authentication, JSON and SSE routes. Add the deployed URL to the authentication redirect URLs.
+- **Vercel alternative:** import the repository, use the Other framework preset and `bun run build`; configure the TanStack Start/Nitro Vercel target and all required server environment variables. This path has not been deployed or verified here.
+- **Cloudflare Worker alternative:** deploy the generated Worker with the appropriate Cloudflare tooling and configure the same secrets as Cloudflare secrets. This path has not been deployed or verified here.
+
+## Readiness status
+
+The implementation is not being called production-ready in this milestone. Remaining gates are an explicit publish, published API verification, a real signed-in workflow check, and—only when approved—service-key provisioning and external consumer testing. Chat in the workspace still waits for a complete provider reply; token-by-token chat UI streaming is a separate pending enhancement.

@@ -81,8 +81,12 @@ export function createCloudflareProvider(
     const onAbort = () => ctl.abort();
     req.signal?.addEventListener("abort", onAbort);
     if (req.signal?.aborted) ctl.abort();
-    const cleanup = () => { clearTimeout(timer); req.signal?.removeEventListener("abort", onAbort); };
-    const error = (e: unknown) => timedOut ? new AiError("timeout", "The AI provider took too long to respond.") : toAiError(e);
+    const cleanup = () => {
+      clearTimeout(timer);
+      req.signal?.removeEventListener("abort", onAbort);
+    };
+    const error = (e: unknown) =>
+      timedOut ? new AiError("timeout", "The AI provider took too long to respond.") : toAiError(e);
     try {
       const res = await fetchImpl(base + req.model, {
         method: "POST",
@@ -115,7 +119,8 @@ export function createCloudflareProvider(
         };
         if (json.success === false) throw mapProviderStatus(502);
         const text = json.result?.response ?? json.result?.choices?.[0]?.message?.content;
-        if (typeof text !== "string" || !text.trim()) throw new AiError("provider_error", "The AI provider returned an empty response.");
+        if (typeof text !== "string" || !text.trim())
+          throw new AiError("provider_error", "The AI provider returned an empty response.");
         return { text };
       } catch (e) {
         throw error(e);
@@ -125,17 +130,29 @@ export function createCloudflareProvider(
     },
     async stream(req) {
       const { res, cleanup, error } = await call(req, true);
-      if (!res.body) { cleanup(); throw new AiError("provider_error", "The AI provider returned no stream."); }
+      if (!res.body) {
+        cleanup();
+        throw new AiError("provider_error", "The AI provider returned no stream.");
+      }
       const reader = res.body.getReader();
       const raw = new ReadableStream<Uint8Array>({
         async pull(controller) {
           try {
             const next = await reader.read();
-            if (next.done) { cleanup(); controller.close(); reader.releaseLock(); }
-            else controller.enqueue(next.value);
-          } catch (e) { cleanup(); controller.error(error(e)); }
+            if (next.done) {
+              cleanup();
+              controller.close();
+              reader.releaseLock();
+            } else controller.enqueue(next.value);
+          } catch (e) {
+            cleanup();
+            controller.error(error(e));
+          }
         },
-        cancel(reason) { cleanup(); return reader.cancel(reason); },
+        cancel(reason) {
+          cleanup();
+          return reader.cancel(reason);
+        },
       });
       return raw.pipeThrough(sseToText());
     },
@@ -143,7 +160,9 @@ export function createCloudflareProvider(
 }
 
 /** Server-only factory: returns null when credentials are missing (graceful setup state). */
-export function getConfiguredProvider(env?: Record<string, string | undefined>): ChatProvider | null {
+export function getConfiguredProvider(
+  env?: Record<string, string | undefined>,
+): ChatProvider | null {
   const cfg = readCloudflareConfig(env);
   return cfg ? createCloudflareProvider(cfg) : null;
 }
