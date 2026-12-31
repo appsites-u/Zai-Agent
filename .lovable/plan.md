@@ -21,7 +21,7 @@
 - **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
 - **Non-secret policy:** slugs match `[a-z0-9-]{2,64}`; scopes are only `inference:read`/`inference:write` with at least one; the only current model is `@cf/meta/llama-3.1-8b-instruct`; RPM is 1–1000, daily quota 1–100000; expiry is future and no more than 366 days ahead. Grant least privilege and conservative limits.
 - Generate at least 32 random bytes, URL-safe encoded, with a unique `zai_` key ID. Use the owner’s approved secret-management workflow and, when authorized, Lovable **Project Settings → Secrets**. Never put credentials in chat, source, browser code, tickets, screenshots, or logs.
-- There is **no one-time display or raw-credential retrieval**: admin functions return metadata/booleans only. Retrieval is only from the owner/future consumer’s server-side secret store. A reveal feature would require separate security review. No service-role key is required.
+- There is **no one-time display or raw-credential retrieval**: admin functions return metadata/booleans only. Retrieval is only from the owner/future consumer’s server-side secret store. No service-role key is required.
 
 ## Security controls to preserve
 
