@@ -21,7 +21,7 @@
 - **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
 - **Non-secret policy:** slugs match `[a-z0-9-]{2,64}`; scopes are only `inference:read`/`inference:write` with at least one; the only current model is `@cf/meta/llama-3.1-8b-instruct`; RPM is 1–1000, daily quota 1–100000; expiry is future and no more than 366 days ahead. Grant least privilege and conservative limits.
 - Generate a cryptographically random secret of at least 32 random bytes, URL-safe encoded, with a unique `zai_` key ID. Use the owner’s approved secret-management workflow and, when authorized, Lovable **Project Settings → Secrets**. Never put credentials in chat, source, browser code, tickets, screenshots, or logs.
-- There is deliberately **no one-time display or raw-credential retrieval**. Admin functions return metadata/booleans only; raw credentials and hashes are not returned. Retrieval is only from the owner/future consumer’s server-side secret store. A one-time reveal would require a separate security-reviewed feature. No service-role key is required.
+- There is **no one-time display or raw-credential retrieval**: admin functions return metadata/booleans only. Retrieval is only from the owner/future consumer’s server-side secret store. A reveal feature would require separate security review. No service-role key is required.
 
 ## Security controls to preserve
 
@@ -53,12 +53,12 @@
 
 ## Failure, rollback, and recovery
 
-- Initialization and provisioning are atomic within their RPCs. Do not repair failures with manual SQL; inspect first and use the supported migration workflow only if a new function is genuinely required.
-- After a lost/ambiguous response, inspect metadata before retrying; never generate a replacement key merely because the first response was ambiguous.
+- Initialization and provisioning are atomic within their RPCs. Do not repair failures with manual SQL; inspect first and use the supported migration workflow only if a new function is required.
+- After a lost/ambiguous response, inspect metadata before retrying; never generate a replacement key merely because the response was ambiguous.
 - There is no self-service gate-hash rotation: a different gate fails initialization. Confirm the gate is stable before Stage 1; recovery needs a separately reviewed schema/function change.
-- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report whether it updated a row. Stop and investigate rather than inventing terminal statuses. Reconciliation is future hardening.
+- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report whether it updated a row. Stop and investigate rather than inventing terminal statuses.
 - If a credential is exposed, revoke the key immediately and disable the client if needed; preserve audit/history and rotate only through the approved secret workflow.
 
 ## Verification boundary
 
-Verified now: source/migrations, live empty state, RLS/function metadata, routes, admin/provisioning code, and mocked contract coverage. Not attempted: initialization, provisioning, authenticated readiness/models, live inference/SSE, quotas, live isolation, rotation, or any consumer. Execution waits for review and explicit authorization of each state-changing stage.
+Verified now: source/migrations, live empty state, RLS/function metadata, routes, admin/provisioning code, and mocked contract coverage. Initialization, provisioning, authenticated tests, live inference/SSE, quotas, isolation, rotation, and consumers remain unexecuted and require later authorization.
