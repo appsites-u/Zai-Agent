@@ -61,4 +61,4 @@
 
 ## Verification boundary
 
-Verified now: source/migrations, live empty state, RLS/function metadata, routes, admin/provisioning code, and mocked contract coverage. Initialization, provisioning, authenticated tests, live inference/SSE, quotas, isolation, rotation, and consumers remain unexecuted and require later authorization.
+Verified now: source, live empty state, RLS/functions, routes, admin code, and mocked tests. Initialization, provisioning, live tests, rotation, and consumers are unexecuted and need later authorization.
