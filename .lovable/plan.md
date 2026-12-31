@@ -2,11 +2,11 @@
 
 ## Verified starting point
 
-- Target revision `eeb7630811d68a5812fd031d0f0d3194e205977f`; the checkout is clean at that revision. No source, schema, data, settings, secrets, or deployment changes are included.
+- Target revision `eeb7630811d68a5812fd031d0f0d3194e205977f`; checkout is clean at that revision. No source, schema, data, settings, secrets, or deployment changes are included.
 - Live read-only metadata: 0 config rows, tenants, clients, keys, active keys, requests, running requests, rate-limit rows, and ZAI CORE audit rows.
 - All seven `zai_core_*` tables have RLS. Tenants, clients, requests, and audit have admin-read policies; config, keys, and rate limits have no direct table policies.
-- Migration order: `0000_migration.sql` (workspace), `0001_zai_core_isolated_inference.sql` (isolated tables/RLS/RPCs), `0002_zai_core_lifecycle_hardening.sql` (hardened lifecycle functions). Live function metadata confirms the hardened functions exist.
-- Admin entry point is `/core`; routes are `GET /api/public/v1/health`, `GET /ready`, `GET /models`, and `POST /inference` under `/api/public/v1/`. Existing API tests use real HTTP objects with mocked store/provider boundaries, not live database/provider proof.
+- Migration order is `0000_migration.sql` (workspace), `0001_zai_core_isolated_inference.sql` (isolated core), then `0002_zai_core_lifecycle_hardening.sql` (hardened lifecycle RPCs). Live function metadata confirms those functions exist.
+- `/core` is the admin entry point. Public routes are `GET /api/public/v1/health`, `GET /ready`, `GET /models`, and `POST /inference` under `/api/public/v1/`. API tests use real HTTP objects with mocked store/provider boundaries, not live database/provider proof.
 - No secret or environment-variable values were read in this pass.
 
 ## Existing mechanism and data model
@@ -18,47 +18,38 @@ Owner secret -> ZAI_CORE_SERVICE_KEY -> provisionCore
 Consumer -> Bearer credential -> public/v1 -> authenticate/begin -> provider -> finish
 ```
 
-### Initialization
+**Initialization.** `/core` calls `initializeCore`, protected by `requireSupabaseAuth` and `enforceAccess(..., "admin")`. The server reads `ZAI_CORE_RPC_SECRET`, SHA-256 hashes it, and calls `zai_core_initialize`; the browser never supplies the gate/hash. The RPC requires admin and a lowercase 64-character hex hash, inserts the singleton config row with `on conflict do nothing`, requires the stored hash to match, and inserts `core.initialize` audit. Config and audit commit or roll back together. Same-gate repetition succeeds but adds another audit row; a different gate raises `Configuration mismatch`. Initialization creates no tenant, client, key, request, or external connection. `zai_core_status` is the admin-only existence check.
 
-1. `/core` calls `initializeCore`; `requireSupabaseAuth` and `enforceAccess(..., "admin")` protect it. The server reads `ZAI_CORE_RPC_SECRET`, SHA-256 hashes it, and calls `zai_core_initialize`; the browser never supplies the gate/hash.
-2. The RPC requires admin and a lowercase 64-character hexadecimal hash. It inserts the singleton `zai_core_config` row with `on conflict do nothing`, requires the stored hash to match, and inserts `core.initialize` audit. Config and audit commit or roll back together in one function transaction.
-3. Same-gate repetition succeeds but adds another audit row, so it is not audit-idempotent. A different gate raises `Configuration mismatch`; do not retry as if successful.
-4. Initialization creates no tenant, client, key, request, or external connection. `zai_core_status` is the admin-only existence check.
+**Tenant/client/key.** A tenant has a unique slug, name, and enabled flag. A client belongs to one tenant and has a tenant-unique app slug, enabled flag, scopes, model allowlist, RPM, and daily quota. A key belongs to one client and stores a public key ID, secret hash, expiry, revocation, and last-used timestamps.
 
-### First tenant/client/key
+`provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry. The RPC requires admin, validates all fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. Use owner-selected slugs for the approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless an update is separately approved. The deprecated `zai_core_provision` wrapper defaults to 90 days; do not use it.
 
-- Tenant: unique slug, name, enabled flag. Client: one tenant, tenant-unique app slug, enabled flag, scopes, model allowlist, RPM and daily quota. Key: one client, public key ID, secret hash, expiry, revocation and last-used timestamps.
-- Use owner-selected slugs for the explicitly approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless an update is separately approved.
-- `provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry.
-- The RPC requires admin, validates all fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. The deprecated `zai_core_provision` wrapper defaults to 90 days; do not use it.
-- Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leaving the old key active for overlap. After consumer migration and verification, `manageCore` revokes the old key. Client/tenant disable controls provide non-destructive shutdown.
+Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leaving the old key active for overlap. After consumer migration and verification, `manageCore` revokes the old key. Client/tenant disable controls provide non-destructive shutdown.
 
 ## Configuration and credential rules
 
 | Input | Class | Rule |
 |---|---|---|
-| `ZAI_CORE_RPC_SECRET` | Secret, server-only | Required for initialization/RPCs; only its SHA-256 hash is stored. |
+| `ZAI_CORE_RPC_SECRET` | Secret, server-only | Initialization/RPC gate; only SHA-256 hash is stored. |
 | `ZAI_CORE_SERVICE_KEY` | Secret, server-only | Full `zai_<keyId>.<secret>` credential; provisioning only. |
 | `ZAI_CORE_ROTATION_KEY` | Secret, server-only | Full replacement credential; rotation only. |
 | `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API` | Server-only provider config | Needed for readiness/inference, not initialization; aliases remain supported. |
 | Tenant/app slugs | Non-secret | Lowercase letters, digits, hyphens; 2–64 chars. |
 | Scopes | Non-secret policy | Only `inference:read`/`inference:write`; at least one; least privilege. |
-| Models | Non-secret policy | Currently only `@cf/meta/llama-3.1-8b-instruct`; client/global allowlists intersect. |
+| Models | Non-secret policy | Only `@cf/meta/llama-3.1-8b-instruct` currently; client/global allowlists intersect. |
 | `rpm`, `quota` | Non-secret policy | Integers; RPM 1–1000, daily quota 1–100000; start conservatively. |
 | `expiresAt` | Non-secret policy | Future timestamp, no more than 366 days ahead. |
 
 Generate a cryptographically random secret of at least 32 random bytes, URL-safe encoded, with a unique `zai_` key ID. Use the owner’s approved secret-management workflow and, when authorized, Lovable **Project Settings → Secrets**. Never put credentials in chat, source, browser code, tickets, screenshots, or logs.
 
-The current implementation deliberately has **no one-time display or raw-credential retrieval**. Admin functions return metadata/booleans only; raw credentials and hashes are not returned. Retrieval is only from the owner/future consumer’s server-side secret store. A one-time reveal would require a separate security-reviewed feature. No service-role key is required.
+There is deliberately **no one-time display or raw-credential retrieval**. Admin functions return metadata/booleans only; raw credentials and hashes are not returned. Retrieval is only from the owner/future consumer’s server-side secret store. A one-time reveal would require a separate security-reviewed feature. No service-role key is required.
 
 ## Security controls to preserve
 
-- Keep server-side admin checks and RLS; do not grant direct access to config, key, or rate-limit tables.
-- Public inference requires the internal gate plus a valid, unexpired, unrevoked credential, enabled tenant/client, and scope. Tenant/client identity derives from the key; callers cannot select a tenant.
+- Keep server-side admin checks and RLS; do not grant direct access to config, key, or rate-limit tables. Public inference requires the internal gate, valid unexpired/unrevoked credential, enabled tenant/client, and scope. Tenant/client identity derives from the key; callers cannot select a tenant.
 - `zai_core_begin` rechecks state, scope, and model, then atomically creates the request and increments fixed-window per-minute/UTC-daily counters under a client row lock. Quota is consumed at begin, including later provider failures; window-boundary bursts remain a known limitation.
 - Preserve the 128 KiB body cap, bounded messages/content, strict schema, model/token/temperature limits, request IDs, `no-store`, safe errors, no browser CORS, and Origin rejection.
-- Accounting stores attribution/model/stream/status/safe error/HTTP/latency/character counts, never prompts or completions. Lifecycle audit does not contain inference content.
-- `zai_core_authenticate` updates `last_used_at`; authenticated `ready` and `models` are not strictly read-only database operations despite using GET.
+- Accounting stores attribution/model/stream/status/safe error/HTTP/latency/character counts, never prompts or completions. Lifecycle audit does not contain inference content. `zai_core_authenticate` updates `last_used_at`, so authenticated `ready` and `models` are not strictly read-only database operations despite GET.
 
 ## Staged execution (future, separately authorized)
 
