@@ -2,11 +2,11 @@
 
 ## Evidence and boundaries
 
-- Target revision `eeb7630811d68a5812fd031d0f0d3194e205977f`; checkout is clean at that revision. No source, schema, data, settings, secrets, or deployment changes are included.
-- Live read-only metadata shows 0 config rows, tenants, clients, keys, active keys, requests, running requests, rate-limit rows, and ZAI CORE audit rows.
+- Target revision `eeb7630811d68a5812fd031d0f0d3194e205977f`; checkout is clean. No source, schema, data, settings, secrets, or deployment changes are included.
+- Live metadata shows 0 config rows, tenants, clients, keys, active keys, requests, running requests, rate-limit rows, and ZAI CORE audit rows.
 - All seven `zai_core_*` tables have RLS. Tenants, clients, requests, and audit have admin-read policies; config, keys, and rate limits have no direct table policies.
-- Migrations are `0000_migration.sql` (workspace), `0001_zai_core_isolated_inference.sql` (isolated core), then `0002_zai_core_lifecycle_hardening.sql` (hardened lifecycle RPCs); live function metadata confirms the hardened functions.
-- `/core` is the admin entry point. Public routes are `GET /api/public/v1/health`, `GET /ready`, `GET /models`, and `POST /inference` under `/api/public/v1/`. API tests use real HTTP objects with mocked store/provider boundaries, not live database/provider proof. No secret values were read.
+- Migration order: `0000_migration.sql`, `0001_zai_core_isolated_inference.sql`, then `0002_zai_core_lifecycle_hardening.sql`; live metadata confirms the hardened functions.
+- `/core` is the admin entry point. Routes are `GET /api/public/v1/health`, `GET /ready`, `GET /models`, and `POST /inference` under `/api/public/v1/`. API tests mock store/provider boundaries, not live database/provider behavior. No secret values were read.
 
 ## Current mechanism and data model
 
@@ -20,15 +20,15 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 ## Configuration and credential rules
 
-- **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare configuration uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
-- **Non-secret policy:** tenant/app slugs match `[a-z0-9-]{2,64}`; scopes are only `inference:read`/`inference:write` with at least one; the only current model is `@cf/meta/llama-3.1-8b-instruct`; RPM is an integer 1–1000, daily quota 1–100000; expiry is a future timestamp no more than 366 days ahead. Grant least privilege and start with conservative limits.
+- **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
+- **Non-secret policy:** slugs match `[a-z0-9-]{2,64}`; scopes are only `inference:read`/`inference:write` with at least one; the only current model is `@cf/meta/llama-3.1-8b-instruct`; RPM is 1–1000, daily quota 1–100000; expiry is future and no more than 366 days ahead. Grant least privilege and conservative limits.
 - Generate a cryptographically random secret of at least 32 random bytes, URL-safe encoded, with a unique `zai_` key ID. Use the owner’s approved secret-management workflow and, when authorized, Lovable **Project Settings → Secrets**. Never put credentials in chat, source, browser code, tickets, screenshots, or logs.
 - There is deliberately **no one-time display or raw-credential retrieval**. Admin functions return metadata/booleans only; raw credentials and hashes are not returned. Retrieval is only from the owner/future consumer’s server-side secret store. A one-time reveal would require a separate security-reviewed feature. No service-role key is required.
 
 ## Security controls to preserve
 
 - Keep server-side admin checks and RLS; do not grant direct access to config, key, or rate-limit tables. Public inference requires the internal gate, valid unexpired/unrevoked credential, enabled tenant/client, and scope. Tenant/client identity derives from the key; callers cannot select a tenant.
-- `zai_core_begin` rechecks state, scope, and model, then atomically creates the request and increments fixed-window per-minute/UTC-daily counters under a client row lock. Quota is consumed at begin, including later provider failures; window-boundary bursts remain a known limitation.
+- `zai_core_begin` rechecks state, scope, and model, then atomically creates the request and increments fixed-window per-minute/UTC-daily counters under a client row lock. Quota is consumed at begin, including provider failures; window-boundary bursts remain a known limitation.
 - Preserve the 128 KiB body cap, bounded messages/content, strict schema, model/token/temperature limits, request IDs, `no-store`, safe errors, no browser CORS, and Origin rejection. Accounting stores attribution/model/stream/status/safe error/HTTP/latency/character counts, never prompts or completions. Lifecycle audit does not contain inference content.
 - `zai_core_authenticate` updates `last_used_at`; authenticated `ready` and `models` are therefore not strictly read-only database operations despite GET.
 
@@ -57,8 +57,8 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 - Initialization and provisioning are atomic within their RPCs. Do not repair failures with manual SQL; inspect first and use the supported migration workflow only if a new function is genuinely required.
 - After a lost/ambiguous response, inspect metadata before retrying; never generate a replacement key merely because the first response was ambiguous.
-- There is no current self-service gate-hash rotation: a different gate fails initialization. Confirm the gate is stable before Stage 1; gate recovery needs a separately reviewed schema/function change.
-- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report whether it updated a row. Stop and investigate unexpected running rows rather than inventing terminal statuses. Reconciliation is future hardening.
+- There is no self-service gate-hash rotation: a different gate fails initialization. Confirm the gate is stable before Stage 1; recovery needs a separately reviewed schema/function change.
+- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report whether it updated a row. Stop and investigate rather than inventing terminal statuses. Reconciliation is future hardening.
 - If a credential is exposed, revoke the key immediately and disable the client if needed; preserve audit/history and rotate only through the approved secret workflow.
 
 ## Verification boundary
