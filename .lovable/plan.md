@@ -1,0 +1,64 @@
+# ZAI CORE Stage 1: initialization and first credential
+
+## Evidence and boundaries
+
+- Target revision `eeb7630811d68a5812fd031d0f0d3194e205977f`; checkout is clean. No source, schema, data, settings, secrets, or deployment changes are included.
+- Live metadata shows 0 config rows, tenants, clients, keys, active keys, requests, running requests, rate-limit rows, and ZAI CORE audit rows.
+- All seven `zai_core_*` tables have RLS. Tenants, clients, requests, and audit have admin-read policies; config, keys, and rate limits have no direct table policies.
+- Migration order: `0000_migration.sql`, `0001_zai_core_isolated_inference.sql`, then `0002_zai_core_lifecycle_hardening.sql`; live metadata confirms the hardened functions.
+- `/core` is the admin entry point. Routes are `GET /api/public/v1/health`, `GET /ready`, `GET /models`, and `POST /inference` under `/api/public/v1/`. API tests mock store/provider boundaries, not live database/provider behavior.
+
+## Current mechanism and data model
+
+**Initialization.** `/core` calls `initializeCore`, protected by `requireSupabaseAuth` and `enforceAccess(..., "admin")`. The server SHA-256 hashes `ZAI_CORE_RPC_SECRET` and calls `zai_core_initialize`; the browser never supplies the gate/hash. The RPC requires admin and a lowercase 64-character hex hash, inserts the singleton config row with `on conflict do nothing`, requires the stored hash to match, and inserts `core.initialize` audit atomically. Same-gate repetition succeeds but adds another audit row; a different gate raises `Configuration mismatch`. Initialization creates no tenant, client, key, request, or external connection.
+
+**Data model.** Tenant has unique slug/name/enabled; client has one tenant, tenant-unique app slug, enabled/scopes/models/RPM/daily quota; key has one client, public key ID, secret hash, expiry/revocation/last-used.
+
+`provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry. The RPC requires admin, validates fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. Use owner-selected slugs for the approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless separately approved.
+
+## Configuration and credential rules
+
+- **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
+- **Non-secret policy:** slugs match `[a-z0-9-]{2,64}`; scopes are only `inference:read`/`inference:write` with at least one; the only current model is `@cf/meta/llama-3.1-8b-instruct`; RPM is 1–1000, daily quota 1–100000; expiry is future and no more than 366 days ahead. Grant least privilege and conservative limits.
+- Generate at least 32 random bytes, URL-safe encoded, with a unique `zai_` key ID. Use the owner’s approved secret-management workflow and, when authorized, Lovable **Project Settings → Secrets**. Never put credentials in chat, source, browser code, tickets, screenshots, or logs.
+- There is **no one-time display or raw-credential retrieval**: admin functions return metadata/booleans only. Retrieval is only from the owner/future consumer’s server-side secret store. No service-role key is required.
+
+## Security controls to preserve
+
+- Keep server-side admin checks and RLS; do not grant direct access to config, key, or rate-limit tables. Public inference requires the internal gate, valid unexpired/unrevoked credential, enabled tenant/client, and scope. Tenant/client identity derives from the key; callers cannot select a tenant.
+- `zai_core_begin` rechecks state, scope, and model, then atomically creates the request and increments fixed-window per-minute/UTC-daily counters under a client row lock. Quota is consumed at begin, including provider failures; window-boundary bursts remain a known limitation.
+- Preserve the 128 KiB body cap, bounded messages/content, strict schema, model/token/temperature limits, request IDs, `no-store`, safe errors, no browser CORS, and Origin rejection. Accounting stores attribution/model/stream/status/safe error/HTTP/latency/character counts, never prompts or completions. Lifecycle audit does not contain inference content.
+- `zai_core_authenticate` updates `last_used_at`; authenticated `ready` and `models` are therefore not strictly read-only database operations despite GET.
+
+## Staged execution (future, separately authorized)
+
+**0. Read-only preflight.** Confirm revision, clean tree, applied `0000`–`0002`, live functions/RLS, and empty state. Confirm an existing admin session; never create/promote users. Obtain approval for slugs, scopes, model, expiry, RPM, and quota. Confirm configuration only as presence booleans in that future pass. Stop on schema mismatch, unexpected core rows, non-admin session, existing target slugs, or missing configuration.
+
+**1. Initialize only.** From `/core`, click **Initialize ZAI CORE**. Do not create a credential or call the deprecated provisioning wrapper. Expected: one config row, admin `zai_core_status() = true`, one new `core.initialize` audit row; tenants/clients/keys/requests remain zero. Verify with aggregate reads and the admin screen; never select/display `gate_hash`. Stop on missing/invalid gate, `Configuration mismatch`, unexpected config count, or any tenant/client/key. If the response is lost, inspect before retrying.
+
+**2. Prepare the first credential.** After initialization and explicit owner approval, generate the high-entropy credential outside chat and save it as `ZAI_CORE_SERVICE_KEY` through the secure Secrets form. Keep the consumer disconnected. Refresh `/core` and confirm only the provisioning-present boolean. Stop if absent or format-invalid; never work around this with logs, chat hashing, or browser variables.
+
+**3. Provision the first tenant/client/key.** Submit approved slugs, explicit expiry, least-privilege scopes, default model, and approved limits using **Provision from saved credential**. Expected: one tenant, one associated client, one unexpired/unrevoked associated key, and `client.provision` audit; no raw credential/hash in UI. Verify metadata only: enabled state, scopes, model, limits, key ID, expiry, and associations; requests remain zero until intentional testing. Stop on `Invalid client`, `Key ID unavailable`, permission errors, or unexpected associations. Inspect before retrying; exact retries can add audit rows.
+
+**4. Later rotation/revocation.** After consumer approval, save `ZAI_CORE_ROTATION_KEY`, rotate with a new expiry, move and verify the consumer, then revoke the old key. Verify old fails/new succeeds. Disable client/tenant for non-destructive shutdown; never delete history as rollback.
+
+## Post-initialization authenticated test plan (future; not executed now)
+
+1. **Readiness/models:** with the provisioned credential, `GET /ready` should return 200, `database: "ok"`, `provider_configured: true`; `GET /models` should return 200 and only the allowlisted model. Invalid credential should return 401; Origin-bearing requests 403. Record expected `last_used_at` changes.
+2. **Controlled JSON inference:** with explicit approval, send one minimal `POST /inference` using the default model, short user message, `stream: false`, and small token limit. Expect 200, request ID, and non-empty provider text. Verify one `succeeded` request row with HTTP 200, latency, and character counts; confirm no prompt/completion storage.
+3. **Controlled SSE:** separately approve one `stream: true` request. Expect `response.created`, real `response.output_text.delta` events, and `response.completed`; verify terminal accounting/output chars.
+4. **Validation/denial:** malformed input, over-limit payload, and non-allowlisted model should produce safe 400/403 errors without a provider call. Rate/quota tests consume real allowance; use a separately approved test client or limits, never silently exhaust the first client.
+5. **Accounting/audit:** compare request counts, statuses/errors/HTTP/latency and rate counters before/after controlled calls. Expect lifecycle actions in `zai_core_audit`; inference is in request accounting, not lifecycle audit.
+6. **Tenant isolation:** verify request tenant/client/key derive from the authenticated credential and no caller-selected tenant is accepted. A true cross-tenant negative test needs a second, separately authorized test tenant/client; do not create one in Stage 1.
+
+## Failure, rollback, and recovery
+
+- Initialization and provisioning are atomic within their RPCs. Do not repair failures with manual SQL; inspect first and use the supported migration workflow only if a new function is required.
+- After a lost/ambiguous response, inspect metadata before retrying; never generate a replacement key merely because the response was ambiguous.
+- There is no self-service gate-hash rotation: a different gate fails initialization. Confirm the gate is stable before Stage 1; recovery needs a separately reviewed schema/function change.
+- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report affected rows. Investigate rather than inventing terminal statuses.
+- If a credential is exposed, revoke the key immediately and disable the client if needed; preserve audit/history and rotate only through the approved secret workflow.
+
+## Verification boundary
+
+Verified now: source, live empty state, RLS/functions, routes, admin code, and mocked tests. Initialization, provisioning, live tests, rotation, and consumers are unexecuted and need later authorization.
