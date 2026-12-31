@@ -10,16 +10,9 @@
 
 ## Current mechanism and data model
 
-```text
-Admin -> /core -> initializeCore -> zai_core_initialize -> config + audit
-Owner secret -> ZAI_CORE_SERVICE_KEY -> provisionCore
-             -> zai_core_provision_expiring -> tenant -> client -> key + audit
-Consumer -> Bearer credential -> public/v1 -> authenticate/begin -> provider -> finish
-```
-
 **Initialization.** `/core` calls `initializeCore`, protected by `requireSupabaseAuth` and `enforceAccess(..., "admin")`. The server SHA-256 hashes `ZAI_CORE_RPC_SECRET` and calls `zai_core_initialize`; the browser never supplies the gate/hash. The RPC requires admin and a lowercase 64-character hex hash, inserts the singleton config row with `on conflict do nothing`, requires the stored hash to match, and inserts `core.initialize` audit atomically. Same-gate repetition succeeds but adds another audit row; a different gate raises `Configuration mismatch`. Initialization creates no tenant, client, key, request, or external connection. `zai_core_status` is the admin-only existence check.
 
-**Tenant/client/key.** A tenant has a unique slug, name, and enabled flag. A client belongs to one tenant and has a tenant-unique app slug, enabled flag, scopes, model allowlist, RPM, and daily quota. A key belongs to one client and stores a public key ID, secret hash, expiry, revocation, and last-used timestamps.
+**Data model.** Tenant: unique slug, name, enabled flag. Client: one tenant, tenant-unique app slug, enabled flag, scopes, model allowlist, RPM, and daily quota. Key: one client, public key ID, secret hash, expiry, revocation, and last-used timestamps.
 
 `provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry. The RPC requires admin, validates fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. Use owner-selected slugs for the approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless separately approved. The deprecated `zai_core_provision` wrapper defaults to 90 days; do not use it.
 
@@ -41,20 +34,15 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 ## Staged execution (future, separately authorized)
 
-### 0. Read-only preflight
-Confirm revision, clean tree, applied `0000`–`0002`, live functions/RLS, and the empty state above. Confirm an existing admin session; never create/promote users. Obtain approval for slugs, scopes, model, expiry, RPM, and quota. Confirm configuration only as presence booleans in that future pass. Stop on schema mismatch, unexpected core rows, non-admin session, existing target slugs, or missing configuration.
+**0. Read-only preflight.** Confirm revision, clean tree, applied `0000`–`0002`, live functions/RLS, and the empty state. Confirm an existing admin session; never create/promote users. Obtain approval for slugs, scopes, model, expiry, RPM, and quota. Confirm configuration only as presence booleans in that future pass. Stop on schema mismatch, unexpected core rows, non-admin session, existing target slugs, or missing configuration.
 
-### 1. Initialize only
-From `/core`, click **Initialize ZAI CORE**. Do not create a credential or call the deprecated provisioning wrapper. Expected: one config row, admin `zai_core_status() = true`, one new `core.initialize` audit row; tenants/clients/keys/requests remain zero. Verify with aggregate reads and the admin screen; never select/display `gate_hash`. Stop on missing/invalid gate, `Configuration mismatch`, unexpected config count, or any tenant/client/key. If the response is lost, inspect before retrying.
+**1. Initialize only.** From `/core`, click **Initialize ZAI CORE**. Do not create a credential or call the deprecated provisioning wrapper. Expected: one config row, admin `zai_core_status() = true`, one new `core.initialize` audit row; tenants/clients/keys/requests remain zero. Verify with aggregate reads and the admin screen; never select/display `gate_hash`. Stop on missing/invalid gate, `Configuration mismatch`, unexpected config count, or any tenant/client/key. If the response is lost, inspect before retrying.
 
-### 2. Prepare the first credential
-After initialization and explicit owner approval, generate the high-entropy credential outside chat and save it as `ZAI_CORE_SERVICE_KEY` through the secure Secrets form. Keep the consumer disconnected. Refresh `/core` and confirm only the provisioning-present boolean. Stop if absent or format-invalid; never work around this with logs, chat hashing, or browser variables.
+**2. Prepare the first credential.** After initialization and explicit owner approval, generate the high-entropy credential outside chat and save it as `ZAI_CORE_SERVICE_KEY` through the secure Secrets form. Keep the consumer disconnected. Refresh `/core` and confirm only the provisioning-present boolean. Stop if absent or format-invalid; never work around this with logs, chat hashing, or browser variables.
 
-### 3. Provision the first tenant/client/key
-Submit approved tenant/app slugs, explicit expiry, least-privilege scopes, default model, and approved limits using **Provision from saved credential**. Expected: exactly one tenant, one associated client, one unexpired/unrevoked associated key, and `client.provision` audit; no raw credential/hash in UI. Verify metadata only: enabled state, scopes, model, limits, key ID, expiry, and associations; requests remain zero until intentional testing. Stop on `Invalid client`, `Key ID unavailable`, permission errors, or unexpected associations. Inspect before retrying; exact retries can add audit rows.
+**3. Provision the first tenant/client/key.** Submit approved slugs, explicit expiry, least-privilege scopes, default model, and approved limits using **Provision from saved credential**. Expected: one tenant, one associated client, one unexpired/unrevoked associated key, and `client.provision` audit; no raw credential/hash in UI. Verify metadata only: enabled state, scopes, model, limits, key ID, expiry, and associations; requests remain zero until intentional testing. Stop on `Invalid client`, `Key ID unavailable`, permission errors, or unexpected associations. Inspect before retrying; exact retries can add audit rows.
 
-### 4. Later rotation/revocation
-After a separately approved consumer is working, save `ZAI_CORE_ROTATION_KEY`, rotate with a new expiry, move the consumer, verify the new credential, then revoke the old key. Verify old fails and new succeeds. Disable client/tenant for immediate non-destructive shutdown; never delete history as rollback.
+**4. Later rotation/revocation.** After a separately approved consumer is working, save `ZAI_CORE_ROTATION_KEY`, rotate with a new expiry, move the consumer, verify the new credential, then revoke the old key. Verify old fails and new succeeds. Disable client/tenant for immediate non-destructive shutdown; never delete history as rollback.
 
 ## Post-initialization authenticated test plan (future; not executed now)
 
