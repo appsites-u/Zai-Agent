@@ -12,7 +12,7 @@
 
 **Initialization.** `/core` calls `initializeCore`, protected by `requireSupabaseAuth` and `enforceAccess(..., "admin")`. The server SHA-256 hashes `ZAI_CORE_RPC_SECRET` and calls `zai_core_initialize`; the browser never supplies the gate/hash. The RPC requires admin and a lowercase 64-character hex hash, inserts the singleton config row with `on conflict do nothing`, requires the stored hash to match, and inserts `core.initialize` audit atomically. Same-gate repetition succeeds but adds another audit row; a different gate raises `Configuration mismatch`. Initialization creates no tenant, client, key, request, or external connection. `zai_core_status` is the admin-only existence check.
 
-**Data model.** Tenant: unique slug, name, enabled flag. Client: one tenant, tenant-unique app slug, enabled flag, scopes, model allowlist, RPM, and daily quota. Key: one client, public key ID, secret hash, expiry, revocation, and last-used timestamps.
+**Data model.** Tenant has unique slug/name/enabled; client has one tenant, tenant-unique app slug, enabled/scopes/models/RPM/daily quota; key has one client, public key ID, secret hash, expiry/revocation/last-used.
 
 `provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry. The RPC requires admin, validates fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. Use owner-selected slugs for the approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless separately approved. The deprecated `zai_core_provision` wrapper defaults to 90 days; do not use it.
 
@@ -40,7 +40,7 @@
 
 **3. Provision the first tenant/client/key.** Submit approved slugs, explicit expiry, least-privilege scopes, default model, and approved limits using **Provision from saved credential**. Expected: one tenant, one associated client, one unexpired/unrevoked associated key, and `client.provision` audit; no raw credential/hash in UI. Verify metadata only: enabled state, scopes, model, limits, key ID, expiry, and associations; requests remain zero until intentional testing. Stop on `Invalid client`, `Key ID unavailable`, permission errors, or unexpected associations. Inspect before retrying; exact retries can add audit rows.
 
-**4. Later rotation/revocation.** After a separately approved consumer is working, save `ZAI_CORE_ROTATION_KEY`, rotate with a new expiry, move the consumer, verify the new credential, then revoke the old key. Verify old fails and new succeeds. Disable client/tenant for immediate non-destructive shutdown; never delete history as rollback.
+**4. Later rotation/revocation.** After consumer approval, save `ZAI_CORE_ROTATION_KEY`, rotate with a new expiry, move and verify the consumer, then revoke the old key. Verify old fails/new succeeds. Disable client/tenant for non-destructive shutdown; never delete history as rollback.
 
 ## Post-initialization authenticated test plan (future; not executed now)
 
@@ -56,7 +56,7 @@
 - Initialization and provisioning are atomic within their RPCs. Do not repair failures with manual SQL; inspect first and use the supported migration workflow only if a new function is required.
 - After a lost/ambiguous response, inspect metadata before retrying; never generate a replacement key merely because the response was ambiguous.
 - There is no self-service gate-hash rotation: a different gate fails initialization. Confirm the gate is stable before Stage 1; recovery needs a separately reviewed schema/function change.
-- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report whether it updated a row. Stop and investigate rather than inventing terminal statuses.
+- A worker crash can leave a request `running`; there is no automatic reconciler, and `zai_core_finish` does not report affected rows. Investigate rather than inventing terminal statuses.
 - If a credential is exposed, revoke the key immediately and disable the client if needed; preserve audit/history and rotate only through the approved secret workflow.
 
 ## Verification boundary
