@@ -16,8 +16,6 @@
 
 `provisionCore` validates input, reads `ZAI_CORE_SERVICE_KEY`, splits public key ID/secret, hashes only the secret, and calls `zai_core_provision_expiring` with explicit expiry. The RPC requires admin, validates fields, creates/updates tenant and client, inserts and verifies the key, and writes `client.provision` audit atomically. Use owner-selected slugs for the approved consumer; do not connect Zynta in Stage 1. Stop if target slugs already exist unless separately approved. The deprecated `zai_core_provision` wrapper defaults to 90 days; do not use it.
 
-Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leaving the old key active for overlap. After consumer migration and verification, `manageCore` revokes the old key. Client/tenant disable controls provide non-destructive shutdown.
-
 ## Configuration and credential rules
 
 - **Secret, server-only:** `ZAI_CORE_RPC_SECRET` (initialization/RPC gate; only its SHA-256 hash is stored); `ZAI_CORE_SERVICE_KEY` (full `zai_<keyId>.<secret>` credential for provisioning); `ZAI_CORE_ROTATION_KEY` (replacement credential for rotation). Cloudflare uses `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`/`CLOUDFARE_ACCOUNT_API`; it is needed for readiness/inference, not initialization.
@@ -48,10 +46,10 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 1. **Readiness/models:** with the provisioned credential, `GET /ready` should return 200, `database: "ok"`, `provider_configured: true`; `GET /models` should return 200 and only the allowlisted model. Invalid credential should return 401; Origin-bearing requests 403. Record expected `last_used_at` changes.
 2. **Controlled JSON inference:** with explicit approval, send one minimal `POST /inference` using the default model, short user message, `stream: false`, and small token limit. Expect 200, request ID, and non-empty provider text. Verify one `succeeded` request row with HTTP 200, latency, and character counts; confirm no prompt/completion storage.
-3. **Controlled SSE:** separately approve one `stream: true` request. Expect `response.created`, real `response.output_text.delta` events, and `response.completed`; verify terminal accounting/output chars. Mocked SSE tests are not live provider proof.
+3. **Controlled SSE:** separately approve one `stream: true` request. Expect `response.created`, real `response.output_text.delta` events, and `response.completed`; verify terminal accounting/output chars.
 4. **Validation/denial:** malformed input, over-limit payload, and non-allowlisted model should produce safe 400/403 errors without a provider call. Rate/quota tests consume real allowance; use a separately approved test client or limits, never silently exhaust the first client.
 5. **Accounting/audit:** compare request counts, statuses/errors/HTTP/latency and rate counters before/after controlled calls. Expect lifecycle actions in `zai_core_audit`; inference is in request accounting, not lifecycle audit.
-6. **Tenant isolation:** verify request tenant/client/key derive from the authenticated credential and no caller-selected tenant is accepted. A true cross-tenant negative test needs a second, separately authorized test tenant/client; do not create one in Stage 1. Mocked tests do not prove live RLS isolation.
+6. **Tenant isolation:** verify request tenant/client/key derive from the authenticated credential and no caller-selected tenant is accepted. A true cross-tenant negative test needs a second, separately authorized test tenant/client; do not create one in Stage 1.
 
 ## Failure, rollback, and recovery
 
