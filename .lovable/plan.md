@@ -34,7 +34,7 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 ## Staged execution (future, separately authorized)
 
-**0. Read-only preflight.** Confirm revision, clean tree, applied `0000`–`0002`, live functions/RLS, and the empty state. Confirm an existing admin session; never create/promote users. Obtain approval for slugs, scopes, model, expiry, RPM, and quota. Confirm configuration only as presence booleans in that future pass. Stop on schema mismatch, unexpected core rows, non-admin session, existing target slugs, or missing configuration.
+**0. Read-only preflight.** Confirm revision, clean tree, applied `0000`–`0002`, live functions/RLS, and empty state. Confirm an existing admin session; never create/promote users. Obtain approval for slugs, scopes, model, expiry, RPM, and quota. Confirm configuration only as presence booleans in that future pass. Stop on schema mismatch, unexpected core rows, non-admin session, existing target slugs, or missing configuration.
 
 **1. Initialize only.** From `/core`, click **Initialize ZAI CORE**. Do not create a credential or call the deprecated provisioning wrapper. Expected: one config row, admin `zai_core_status() = true`, one new `core.initialize` audit row; tenants/clients/keys/requests remain zero. Verify with aggregate reads and the admin screen; never select/display `gate_hash`. Stop on missing/invalid gate, `Configuration mismatch`, unexpected config count, or any tenant/client/key. If the response is lost, inspect before retrying.
 
@@ -63,4 +63,4 @@ Rotation uses `ZAI_CORE_ROTATION_KEY`, `rotateCore`, and `zai_core_rotate`, leav
 
 ## Verification boundary
 
-Verified now: source/migration structure, live empty state, RLS/function metadata, route entry points, admin/provisioning code paths, and mocked contract coverage. Not verified or attempted: initialization, credential generation/provisioning, authenticated readiness/models, live inference/SSE, quota consumption, live tenant isolation, rotation/revocation, or any external consumer. Execution waits for review and explicit authorization of each state-changing stage.
+Verified now: source/migrations, live empty state, RLS/function metadata, routes, admin/provisioning code, and mocked contract coverage. Not attempted: initialization, provisioning, authenticated readiness/models, live inference/SSE, quotas, live isolation, rotation, or any consumer. Execution waits for review and explicit authorization of each state-changing stage.
